@@ -13,17 +13,17 @@ public interface ILidarrFmMusicBrainzAlbumResolver
 }
 
 /// <summary>
-/// Resolves a Last.fm album recommendation into Lidarr's canonical MusicBrainz Release-Group ID
+/// Resolves a recommended album into Lidarr's canonical MusicBrainz Release-Group ID
 /// (ForeignAlbumId) and Artist MusicBrainz ID (ForeignArtistId).
 ///
-/// Last.fm's album 'mbid' field is a MusicBrainz Release ID (specific edition) rather than a
-/// MusicBrainz Release-Group ID (which Lidarr requires for albums). This resolver converts
-/// Release MBIDs to Release-Group MBIDs via MusicBrainz WS/2 and falls back to Lidarr SkyHook
-/// and MusicBrainz Release-Group search when Last.fm omits the MBID.
+/// ListenBrainz popularity endpoints typically supply a MusicBrainz Release-Group MBID directly,
+/// which is verified via Lidarr SkyHook. When a Release MBID is supplied or an MBID is omitted,
+/// this resolver falls back to MusicBrainz WS/2 Release lookup, SkyHook title/artist search,
+/// and MusicBrainz Release-Group search.
 /// </summary>
 public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolver
 {
-    private const string UserAgent = "Lidarr.fm/1.0.2 (https://github.com/WilliamsAve/Lidarr.fm)";
+    private const string UserAgent = "Lidarr.fm/2.0.0 (https://github.com/WilliamsAve/Lidarr.fm)";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -53,20 +53,20 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
             return null;
         }
 
-        // 1. If Last.fm supplied a valid GUID MBID, resolve the Release MBID -> Release-Group MBID via MusicBrainz WS/2,
-        //    or check if it is already a Release-Group MBID recognized by Lidarr SkyHook.
-        if (IsValidMbid(candidate.LastFmAlbumMbid))
+        // 1. If a valid GUID MBID was supplied, check if it is already a Release-Group MBID recognized by Lidarr SkyHook
+        //    (the common case for ListenBrainz), or resolve Release MBID -> Release-Group MBID via MusicBrainz WS/2.
+        if (IsValidMbid(candidate.AlbumMbid))
         {
+            var fromDirectLidarrId = TryResolveFromSkyHookByMbid(candidate.AlbumMbid!, candidate);
+            if (fromDirectLidarrId != null)
+            {
+                return fromDirectLidarrId;
+            }
+
             var fromReleaseLookup = TryResolveFromMusicBrainzRelease(candidate, settings.MusicBrainzBaseUrl);
             if (fromReleaseLookup != null)
             {
                 return fromReleaseLookup;
-            }
-
-            var fromDirectLidarrId = TryResolveFromSkyHookByMbid(candidate.LastFmAlbumMbid!, candidate);
-            if (fromDirectLidarrId != null)
-            {
-                return fromDirectLidarrId;
             }
         }
 
@@ -99,7 +99,7 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
                 ? LidarrFmImportListSettings.DefaultMusicBrainzBaseUrl
                 : musicBrainzBaseUrl.TrimEnd('/') + "/";
 
-            var request = new HttpRequestBuilder($"{baseUrl}release/{candidate.LastFmAlbumMbid}")
+            var request = new HttpRequestBuilder($"{baseUrl}release/{candidate.AlbumMbid}")
                 .AddQueryParam("inc", "release-groups+artists")
                 .AddQueryParam("fmt", "json")
                 .SetHeader("User-Agent", UserAgent)
@@ -126,7 +126,7 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
 
             var artistMbid = IsValidMbid(creditArtist?.Id)
                 ? creditArtist!.Id!
-                : (IsValidMbid(candidate.LastFmArtistMbid) ? candidate.LastFmArtistMbid! : null);
+                : (IsValidMbid(candidate.ArtistMbid) ? candidate.ArtistMbid! : null);
 
             var artistName = !string.IsNullOrWhiteSpace(creditArtist?.Name)
                 ? creditArtist!.Name!
@@ -156,7 +156,7 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
         }
         catch (Exception ex)
         {
-            _logger.Debug(ex, "MusicBrainz release lookup failed for MBID '{0}'.", candidate.LastFmAlbumMbid);
+            _logger.Debug(ex, "MusicBrainz release lookup failed for MBID '{0}'.", candidate.AlbumMbid);
             return null;
         }
     }
@@ -233,7 +233,7 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
             var creditArtist = releaseGroup.ArtistCredit?.FirstOrDefault()?.Artist;
             var artistMbid = IsValidMbid(creditArtist?.Id)
                 ? creditArtist!.Id!
-                : (IsValidMbid(candidate.LastFmArtistMbid) ? candidate.LastFmArtistMbid! : null);
+                : (IsValidMbid(candidate.ArtistMbid) ? candidate.ArtistMbid! : null);
 
             if (!IsValidMbid(artistMbid))
             {
@@ -265,7 +265,7 @@ public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolve
         var artistMetadata = mappedAlbum.ArtistMetadata?.Value;
         var artistMbid = IsValidMbid(artistMetadata?.ForeignArtistId)
             ? artistMetadata!.ForeignArtistId
-            : (IsValidMbid(candidate.LastFmArtistMbid) ? candidate.LastFmArtistMbid : null);
+            : (IsValidMbid(candidate.ArtistMbid) ? candidate.ArtistMbid : null);
 
         if (!IsValidMbid(artistMbid))
         {

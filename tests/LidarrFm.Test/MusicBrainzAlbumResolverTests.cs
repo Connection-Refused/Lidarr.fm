@@ -22,7 +22,7 @@ public class MusicBrainzAlbumResolverTests
             var url = request.Url.ToString();
             if (url.Contains($"release/{releaseMbid}", StringComparison.OrdinalIgnoreCase))
             {
-                return LastFmApiClientTests.CreateJsonResponse(request, $$"""
+                return ListenBrainzApiClientTests.CreateJsonResponse(request, $$"""
                 {
                   "id": "{{releaseMbid}}",
                   "title": "Mezzanine",
@@ -43,7 +43,7 @@ public class MusicBrainzAlbumResolverTests
                 """);
             }
 
-            return LastFmApiClientTests.CreateJsonResponse(request, "{}", HttpStatusCode.NotFound);
+            return ListenBrainzApiClientTests.CreateJsonResponse(request, "{}", HttpStatusCode.NotFound);
         });
 
         var albumSearch = new FakeSearchForNewAlbum((_, _) => new List<Album>());
@@ -51,9 +51,9 @@ public class MusicBrainzAlbumResolverTests
 
         var candidate = new LidarrFmRecommendedAlbumCandidate(
             AlbumTitle: "Mezzanine",
-            LastFmAlbumMbid: releaseMbid,
+            AlbumMbid: releaseMbid,
             ArtistName: "Massive Attack",
-            LastFmArtistMbid: null,
+            ArtistMbid: null,
             SimilarityOccurrences: 2,
             BestSimilarityRank: 0);
 
@@ -72,7 +72,7 @@ public class MusicBrainzAlbumResolverTests
         const string expectedReleaseGroupMbid = "fb3760f0-831b-3c06-8e09-269c0a8b326c";
         const string expectedArtistMbid = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11";
 
-        var httpClient = new FakeHttpClient(req => LastFmApiClientTests.CreateJsonResponse(req, "{}", HttpStatusCode.NotFound));
+        var httpClient = new FakeHttpClient(req => ListenBrainzApiClientTests.CreateJsonResponse(req, "{}", HttpStatusCode.NotFound));
         var albumSearch = new FakeSearchForNewAlbum((title, artist) =>
         {
             if (title == "Dummy" && artist == "Portishead")
@@ -98,9 +98,9 @@ public class MusicBrainzAlbumResolverTests
         var resolver = new LidarrFmMusicBrainzAlbumResolver(httpClient, albumSearch, LogManager.GetCurrentClassLogger());
         var candidate = new LidarrFmRecommendedAlbumCandidate(
             AlbumTitle: "Dummy",
-            LastFmAlbumMbid: null,
+            AlbumMbid: null,
             ArtistName: "Portishead",
-            LastFmArtistMbid: expectedArtistMbid,
+            ArtistMbid: expectedArtistMbid,
             SimilarityOccurrences: 1,
             BestSimilarityRank: 0);
 

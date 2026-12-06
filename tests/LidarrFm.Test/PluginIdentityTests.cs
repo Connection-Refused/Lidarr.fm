@@ -60,9 +60,9 @@ public class PluginIdentityTests
         var mapper = new ImportListResourceMapper();
         var defaultDef = new ImportListDefinition
         {
-            Name = "Last.fm Recommended Albums (Lidarr.fm)",
+            Name = "ListenBrainz Recommended Albums (Lidarr.fm)",
             Implementation = nameof(LidarrFmImportList),
-            ImplementationName = "Last.fm Recommended Albums (Lidarr.fm)",
+            ImplementationName = "ListenBrainz Recommended Albums (Lidarr.fm)",
             ConfigContract = nameof(LidarrFmImportListSettings),
             EnableAutomaticAdd = true,
             Settings = new LidarrFmImportListSettings()
@@ -71,11 +71,11 @@ public class PluginIdentityTests
         // 1. Simulate GET /api/v1/importlist/schema
         var schemaResource = mapper.ToResource(defaultDef);
         var apiKeyField = Assert.Single(schemaResource.Fields, f => f.Name == "apiKey");
-        Assert.Equal("********", apiKeyField.Value);
+        Assert.Equal(string.Empty, apiKeyField.Value?.ToString() ?? string.Empty);
 
-        // 2. Simulate user entering their Last.fm Username in the UI and posting to POST /api/v1/importlist/test
+        // 2. Simulate user entering their ListenBrainz Username in the UI and posting to POST /api/v1/importlist/test
         var userIdField = Assert.Single(schemaResource.Fields, f => f.Name == "userId");
-        userIdField.Value = "nick_lastfm";
+        userIdField.Value = "nick_lb";
 
         var jsonPayload = STJson.ToJson(schemaResource);
         var postedResource = STJson.Deserialize<ImportListResource>(jsonPayload);
@@ -84,9 +84,9 @@ public class PluginIdentityTests
         var mappedDefinition = mapper.ToModel(postedResource, existingDefinition: null);
 
         var mappedSettings = Assert.IsType<LidarrFmImportListSettings>(mappedDefinition.Settings);
-        Assert.Equal("nick_lastfm", mappedSettings.UserId);
-        Assert.Equal(LidarrFmImportListSettings.DefaultLastFmApiKey, mappedSettings.ApiKey);
-        Assert.Equal(LidarrFmImportListSettings.DefaultLastFmBaseUrl, mappedSettings.BaseUrl);
+        Assert.Equal("nick_lb", mappedSettings.UserId);
+        Assert.Equal(string.Empty, mappedSettings.ApiKey);
+        Assert.Equal(LidarrFmImportListSettings.DefaultListenBrainzBaseUrl, mappedSettings.BaseUrl);
         Assert.Equal(LidarrFmImportListSettings.DefaultMusicBrainzBaseUrl, mappedSettings.MusicBrainzBaseUrl);
         Assert.True(mappedSettings.Validate().IsValid);
     }
@@ -125,7 +125,7 @@ public class PluginIdentityTests
 
         // Validate that DryIoc can compile the full dependency graph for IImportListFactory,
         // IQualityProfileService, IMetadataProfileService, ITagService, LidarrFmImportList,
-        // ILidarrFmMusicBrainzAlbumResolver, ILidarrFmAlbumImportService, and ILidarrFmLastFmApiClient with zero errors.
+        // ILidarrFmMusicBrainzAlbumResolver, ILidarrFmAlbumImportService, and ILidarrFmListenBrainzApiClient with zero errors.
         var errors = container.Validate(
             ServiceInfo.Of<IImportListFactory>(),
             ServiceInfo.Of<NzbDrone.Core.Profiles.Qualities.IQualityProfileService>(),
@@ -134,7 +134,7 @@ public class PluginIdentityTests
             ServiceInfo.Of<LidarrFmImportList>(),
             ServiceInfo.Of<ILidarrFmMusicBrainzAlbumResolver>(),
             ServiceInfo.Of<ILidarrFmAlbumImportService>(),
-            ServiceInfo.Of<ILidarrFmLastFmApiClient>());
+            ServiceInfo.Of<ILidarrFmListenBrainzApiClient>());
 
         Assert.Empty(errors);
         Assert.NotNull(container.Resolve<IServiceProvider>());

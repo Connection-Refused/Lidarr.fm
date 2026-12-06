@@ -13,7 +13,7 @@ public class LastFmRecommendImportListTests
         const string albumMbid = "fb3760f0-831b-3c06-8e09-269c0a8b326c";
         const string artistMbid = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11";
 
-        var fakeApiClient = new StubLastFmApiClient(
+        var fakeApiClient = new StubListenBrainzApiClient(
             candidates: new List<LidarrFmRecommendedAlbumCandidate>
             {
                 new("Dummy", null, "Portishead", artistMbid, 2, 0)
@@ -37,13 +37,13 @@ public class LastFmRecommendImportListTests
         var definition = new ImportListDefinition
         {
             Id = 7,
-            Name = "My Last.fm Recommendations",
+            Name = "My ListenBrainz Recommendations",
             EnableAutomaticAdd = true,
             ShouldMonitorExisting = true,
             ShouldMonitor = ImportListMonitorType.EntireArtist,
             Settings = new LidarrFmImportListSettings
             {
-                UserId = "nick_lastfm",
+                UserId = "nick_lb",
                 NewArtistMonitorMode = (int)LidarrFmNewArtistMonitorMode.ThatAlbum
             }
         };
@@ -65,11 +65,11 @@ public class LastFmRecommendImportListTests
         Assert.Single(statusService.SuccessIds, 7);
     }
 
-    private sealed class StubLastFmApiClient : ILidarrFmLastFmApiClient
+    private sealed class StubListenBrainzApiClient : ILidarrFmListenBrainzApiClient
     {
         private readonly IReadOnlyList<LidarrFmRecommendedAlbumCandidate> _candidates;
 
-        public StubLastFmApiClient(IReadOnlyList<LidarrFmRecommendedAlbumCandidate> candidates)
+        public StubListenBrainzApiClient(IReadOnlyList<LidarrFmRecommendedAlbumCandidate> candidates)
         {
             _candidates = candidates;
         }

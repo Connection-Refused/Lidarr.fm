@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace NzbDrone.Core.Plugins;
 
 /// <summary>
-/// Lidarr plugin entry point for Lidarr.fm (Last.fm Recommended Albums).
+/// Lidarr plugin entry point for Lidarr.fm (ListenBrainz Recommended Albums).
 /// </summary>
 public sealed class LidarrFmPlugin : Plugin
 {

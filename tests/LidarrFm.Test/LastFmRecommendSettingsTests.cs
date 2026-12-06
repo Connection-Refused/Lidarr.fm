@@ -30,18 +30,19 @@ public class LastFmRecommendSettingsTests
     }
 
     [Fact]
-    public void Settings_WhenApiKeyIsMaskedOrEmpty_FallBackToDefaultApiKey()
+    public void Settings_WhenApiKeyIsMaskedOrEmpty_AreValidWithoutToken()
     {
         var settings = new LidarrFmImportListSettings
         {
-            UserId = "nick_lastfm",
+            UserId = "nick_listenbrainz",
             ApiKey = "********"
         };
 
-        Assert.Equal(LidarrFmImportListSettings.DefaultLastFmApiKey, settings.ApiKey);
+        Assert.Equal(string.Empty, settings.ApiKey);
+        Assert.True(settings.Validate().IsValid);
 
-        settings.ApiKey = "";
-        Assert.Equal(LidarrFmImportListSettings.DefaultLastFmApiKey, settings.ApiKey);
+        settings.ApiKey = "user-token-123";
+        Assert.Equal("user-token-123", settings.ApiKey);
     }
 
     [Theory]
