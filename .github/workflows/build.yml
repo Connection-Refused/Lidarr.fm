@@ -23,10 +23,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Prepare Lidarr Reference Assemblies
         run: python3 scripts/prepare-lidarr.py
@@ -37,18 +39,20 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
-            VERSION="2.0.0"
+            VERSION="2.0.1"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Build and Test (Release)
         run: dotnet test ./Lidarr.fm.sln -c Release -p:PluginVersion=${{ steps.version.outputs.version }}
 
-      - name: Upload Plugin Package Artifact
+      - name: Upload Plugin Package Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Lidarr.Plugin.LidarrFm.net8.0.zip
-          path: _temp/bin/Release/LidarrFm/Lidarr.Plugin.LidarrFm.net8.0.zip
+          name: Lidarr.Plugin.LidarrFm-packages
+          path: |
+            _temp/bin/Release/LidarrFm/net8.0/Lidarr.Plugin.LidarrFm.net8.0.zip
+            _temp/bin/Release/LidarrFm/net10.0/Lidarr.Plugin.LidarrFm.net10.0.zip
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -58,7 +62,9 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: main
           name: Lidarr.fm v${{ steps.version.outputs.version }}
-          files: _temp/bin/Release/LidarrFm/Lidarr.Plugin.LidarrFm.net8.0.zip
+          files: |
+            _temp/bin/Release/LidarrFm/net8.0/Lidarr.Plugin.LidarrFm.net8.0.zip
+            _temp/bin/Release/LidarrFm/net10.0/Lidarr.Plugin.LidarrFm.net10.0.zip
           body: |
             Minimum Lidarr Version: 3.1.0.0
           draft: false

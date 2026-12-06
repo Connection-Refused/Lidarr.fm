@@ -10,8 +10,8 @@ namespace NzbDrone.Core.Plugins;
 public sealed class LidarrFmPlugin : Plugin
 {
     public const string DisplayName = "Lidarr.fm";
-    public const string RepositoryOwner = "WilliamsAve";
-    public const string RepositoryUrl = "https://github.com/WilliamsAve/Lidarr.fm";
+    public const string RepositoryOwner = "Connection-Refused";
+    public const string RepositoryUrl = "https://github.com/Connection-Refused/Lidarr.fm";
 
     public override string Name => DisplayName;
 

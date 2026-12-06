@@ -14,7 +14,7 @@ public interface ILidarrFmListenBrainzApiClient
 
 public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
 {
-    private const string UserAgent = "Lidarr.fm/2.0.0 (https://github.com/WilliamsAve/Lidarr.fm)";
+    private const string UserAgent = "Lidarr.fm/2.0.0 (https://github.com/Connection-Refused/Lidarr.fm)";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

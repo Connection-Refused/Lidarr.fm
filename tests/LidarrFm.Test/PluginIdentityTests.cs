@@ -20,8 +20,8 @@ public class PluginIdentityTests
         var plugin = new LidarrFmPlugin();
 
         Assert.Equal("Lidarr.fm", plugin.Name);
-        Assert.Equal("WilliamsAve", plugin.Owner);
-        Assert.Equal("https://github.com/WilliamsAve/Lidarr.fm", plugin.GithubUrl);
+        Assert.Equal("Connection-Refused", plugin.Owner);
+        Assert.Equal("https://github.com/Connection-Refused/Lidarr.fm", plugin.GithubUrl);
         Assert.NotNull(plugin.InstalledVersion);
     }
 
@@ -100,7 +100,7 @@ public class PluginIdentityTests
         var plugins = container.Resolve<IEnumerable<IPlugin>>().ToList();
         Assert.Single(plugins);
         Assert.Equal("Lidarr.fm", plugins[0].Name);
-        Assert.Equal("WilliamsAve", plugins[0].Owner);
+        Assert.Equal("Connection-Refused", plugins[0].Owner);
     }
 
     [Fact]

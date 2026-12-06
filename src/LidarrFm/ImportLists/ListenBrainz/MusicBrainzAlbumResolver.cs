@@ -23,7 +23,7 @@ public interface ILidarrFmMusicBrainzAlbumResolver
 /// </summary>
 public class LidarrFmMusicBrainzAlbumResolver : ILidarrFmMusicBrainzAlbumResolver
 {
-    private const string UserAgent = "Lidarr.fm/2.0.0 (https://github.com/WilliamsAve/Lidarr.fm)";
+    private const string UserAgent = "Lidarr.fm/2.0.0 (https://github.com/Connection-Refused/Lidarr.fm)";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
