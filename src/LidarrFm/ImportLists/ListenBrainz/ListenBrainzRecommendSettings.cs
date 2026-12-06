@@ -41,6 +41,7 @@ public class LidarrFmImportListSettings : IImportListSettings
     public const string DefaultListenBrainzBaseUrl = "https://api.listenbrainz.org/1/";
     public const string DefaultMusicBrainzBaseUrl = "https://musicbrainz.org/ws/2/";
     private const string MaskedPrivacyValue = "********";
+    private const string LegacyLastFmApiKey = "204c76646d6020eee36bbc51a2fcd810";
 
     private string _apiKey = string.Empty;
     private string _baseUrl = DefaultListenBrainzBaseUrl;
@@ -67,9 +68,15 @@ public class LidarrFmImportListSettings : IImportListSettings
     public string ApiKey
     {
         get => _apiKey;
-        set => _apiKey = string.IsNullOrWhiteSpace(value) || value.Trim() == MaskedPrivacyValue
-            ? string.Empty
-            : value.Trim();
+        set
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            _apiKey = string.IsNullOrWhiteSpace(trimmed) ||
+                      trimmed == MaskedPrivacyValue ||
+                      string.Equals(trimmed, LegacyLastFmApiKey, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : trimmed;
+        }
     }
 
     [FieldDefinition(2, Label = "Activity Source", Type = FieldType.Select, SelectOptions = typeof(LidarrFmActivitySource), HelpText = "Which ListenBrainz user activity feed to analyze when generating album recommendations.")]
@@ -106,7 +113,25 @@ public class LidarrFmImportListSettings : IImportListSettings
     public string BaseUrl
     {
         get => _baseUrl;
-        set => _baseUrl = string.IsNullOrWhiteSpace(value) ? DefaultListenBrainzBaseUrl : value.Trim();
+        set => _baseUrl = NormalizeListenBrainzBaseUrl(value);
+    }
+
+    internal static string NormalizeListenBrainzBaseUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DefaultListenBrainzBaseUrl;
+        }
+
+        var trimmed = value.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Host.Equals("audioscrobbler.com", StringComparison.OrdinalIgnoreCase) ||
+             uri.Host.EndsWith(".audioscrobbler.com", StringComparison.OrdinalIgnoreCase)))
+        {
+            return DefaultListenBrainzBaseUrl;
+        }
+
+        return trimmed;
     }
 
     [FieldDefinition(13, Label = "MusicBrainz API URL", Type = FieldType.Url, Advanced = true, HelpText = "Base URL for MusicBrainz WS/2 API used to resolve artist or album MBIDs when needed.")]

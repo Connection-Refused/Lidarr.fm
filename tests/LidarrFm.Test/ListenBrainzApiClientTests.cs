@@ -45,6 +45,31 @@ public class ListenBrainzApiClientTests
     }
 
     [Fact]
+    public void ValidateConnection_WhenLegacyLastFmSettingsProvided_FallsBackToListenBrainzDefaults()
+    {
+        HttpRequest? capturedRequest = null;
+        var httpClient = new FakeHttpClient(request =>
+        {
+            capturedRequest = request;
+            return CreateJsonResponse(request, """{ "payload": { "count": 4210 } }""");
+        });
+
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var settings = new LidarrFmImportListSettings
+        {
+            UserId = "ohsnapword",
+            BaseUrl = "https://ws.audioscrobbler.com/2.0/",
+            ApiKey = "204c76646d6020eee36bbc51a2fcd810"
+        };
+
+        client.ValidateConnection(settings);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal("https://api.listenbrainz.org/1/user/ohsnapword/listen-count", capturedRequest!.Url.ToString());
+        Assert.False(capturedRequest.Headers.ContainsKey("Authorization"));
+    }
+
+    [Fact]
     public void FetchRecommendedAlbums_TopArtists_RanksSimilarArtistsAndReturnsTopReleaseGroups()
     {
         const string radioheadMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";

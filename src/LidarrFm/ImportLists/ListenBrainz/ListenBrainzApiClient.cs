@@ -498,7 +498,9 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
 
     private static string NormalizeBaseUrl(string? url, string fallback)
     {
-        var raw = string.IsNullOrWhiteSpace(url) ? fallback : url.Trim();
+        var raw = fallback == LidarrFmImportListSettings.DefaultListenBrainzBaseUrl
+            ? LidarrFmImportListSettings.NormalizeListenBrainzBaseUrl(url)
+            : (string.IsNullOrWhiteSpace(url) ? fallback : url.Trim());
         return raw.TrimEnd('/') + "/";
     }
 
