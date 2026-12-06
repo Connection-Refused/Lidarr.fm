@@ -1,23 +1,22 @@
 # Lidarr.fm (`Lidarr.Plugin.LidarrFm`)
 
-A native C# Import List plugin for **Lidarr** (targeting Lidarr's `plugins` / `develop` plugin ecosystem) that connects to a user's **Last.fm** account, derives personalized album recommendations based on listening activity, resolves each album's canonical **MusicBrainz Release-Group ID**, and adds it to Lidarr with strict control over existing vs. new artists.
+A native C# Import List plugin for **Lidarr** (targeting Lidarr's `plugins` / `develop` plugin ecosystem) that connects to a user's **ListenBrainz** account, derives personalized album recommendations based on listening activity, verifies each album's canonical **MusicBrainz Release-Group ID**, and adds it to Lidarr with strict control over existing vs. new artists.
 
 ---
 
 ## Features
 
-- **Last.fm Account Activity Integration**:
-  - Connects to Last.fm using only your **Last.fm Username** — Lidarr's built-in Last.fm API key is pre-configured automatically (no separate API key setup required).
+- **ListenBrainz Account Activity Integration**:
+  - Connects to ListenBrainz using your **ListenBrainz Username** (no API key or user token required for public profiles; an optional **ListenBrainz User Token** can be provided in advanced settings).
   - Supports multiple user activity sources:
-    - **Top Artists** (`user.getTopArtists`)
-    - **Top Albums** (`user.getTopAlbums`)
-    - **Top Tracks** (`user.getTopTracks`)
-    - **Recent Tracks** (`user.getRecentTracks`)
-    - **Loved Tracks** (`user.getLovedTracks`)
-  - Ranks similar artists (`artist.getSimilar` / `track.getSimilar`) by cross-seed frequency and similarity rank, then pulls top albums (`artist.getTopAlbums`).
+    - **Top Artists** (`/1/stats/user/{user}/artists`)
+    - **Top Albums** (`/1/stats/user/{user}/release-groups`)
+    - **Top Tracks** (`/1/stats/user/{user}/recordings`)
+    - **Recent Listens** (`/1/user/{user}/listens`)
+    - **Loved Tracks** (`/1/feedback/user/{user}/get-feedback?score=1`)
+  - Ranks similar artists via ListenBrainz LB Radio (`/1/lb-radio/artist/{artist_mbid}`) by cross-seed frequency and similarity rank, then pulls top release groups (`/1/popularity/top-release-groups-for-artist/{artist_mbid}`).
 - **MusicBrainz Release-Group ID Resolution**:
-  - Last.fm's API returns edition-specific MusicBrainz *Release* MBIDs (or omits MBIDs), whereas Lidarr requires MusicBrainz *Release-Group* MBIDs (`ForeignAlbumId`).
-  - `LidarrFmMusicBrainzAlbumResolver` resolves Release MBIDs to Release-Group MBIDs via MusicBrainz WS/2 (`/ws/2/release/{mbid}?inc=release-groups+artists`), Lidarr SkyHook (`ISearchForNewAlbum`), and MusicBrainz Release-Group search fallback.
+  - `LidarrFmMusicBrainzAlbumResolver` verifies Release-Group MBIDs directly via Lidarr SkyHook (`ISearchForNewAlbum`) and falls back to MusicBrainz WS/2 (`/ws/2/release/{mbid}` and `/ws/2/release-group/`) when needed.
 - **Safe Existing Artist Handling**:
   - If a recommended album belongs to an artist **already in Lidarr**:
     - **None** of the existing artist's monitoring options (`Monitored`, `MonitorNewItems`), profiles (`QualityProfileId`, `MetadataProfileId`), root folder, tags, or existing albums' monitoring settings are modified.
@@ -39,10 +38,10 @@ A native C# Import List plugin for **Lidarr** (targeting Lidarr's `plugins` / `d
 
 1. Ensure your Lidarr instance is running a build with plugin support (`plugins` / `develop` >= `3.1.0`).
 2. In Lidarr, navigate to **System -> Plugins**.
-3. Paste `https://github.com/WilliamsAve/Lidarr.fm` into the GitHub URL box and click **Install** (or extract `Lidarr.Plugin.LidarrFm.net8.0.zip` into `<LidarrAppData>/plugins/WilliamsAve/Lidarr.fm/`).
+3. Paste `https://github.com/Connection-Refused/Lidarr.fm` into the GitHub URL box and click **Install** (or extract `Lidarr.Plugin.LidarrFm.net8.0.zip` into `<LidarrAppData>/plugins/Connection-Refused/Lidarr.fm/`).
 4. Restart Lidarr.
-5. Navigate to **Settings -> Import Lists**, click **+**, and select **Last.fm Recommended Albums (Lidarr.fm)**.
-6. Enter your **Last.fm Username**, choose your desired **Activity Source**, **Time Period**, and **New Artist** profile/monitoring options, and click **Test** then **Save**.
+5. Navigate to **Settings -> Import Lists**, click **+**, and select **ListenBrainz Recommended Albums (Lidarr.fm)**.
+6. Enter your **ListenBrainz Username**, choose your desired **Activity Source**, **Time Period**, and **New Artist** profile/monitoring options, and click **Test** then **Save**.
 
 ---
 
