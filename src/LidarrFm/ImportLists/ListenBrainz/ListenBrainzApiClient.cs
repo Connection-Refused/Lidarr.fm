@@ -76,6 +76,8 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
 
         var similarArtistLists = new List<List<LidarrFmListenBrainzSeedArtist>>();
         var seenSeedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var similarFailureCount = 0;
+        Exception? lastSimilarError = null;
 
         foreach (var seed in seedArtists)
         {
@@ -95,11 +97,24 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                 break;
             }
 
-            var similar = FetchSimilarArtistsForArtist(settings, seedMbid!);
+            var (similar, error) = FetchSimilarArtistsForArtist(settings, seedMbid!);
+            if (error != null)
+            {
+                similarFailureCount++;
+                lastSimilarError = error;
+            }
+
             if (similar.Count > 0)
             {
                 similarArtistLists.Add(similar);
             }
+        }
+
+        if (similarArtistLists.Count == 0 && similarFailureCount > 0)
+        {
+            throw new InvalidOperationException(
+                $"All {similarFailureCount} ListenBrainz LB Radio similar-artist lookups failed for user '{settings.UserId}'. Last error: {lastSimilarError?.Message}",
+                lastSimilarError);
         }
 
         var rankedArtists = GroupAndRankSimilarArtists(similarArtistLists);
@@ -108,6 +123,8 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
 
         var candidates = new List<LidarrFmRecommendedAlbumCandidate>();
         var seenAlbumKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var topReleaseGroupFailureCount = 0;
+        Exception? lastTopReleaseGroupError = null;
 
         foreach (var (artist, occurrences, bestRank) in rankedArtists)
         {
@@ -121,7 +138,13 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                 continue;
             }
 
-            var topAlbums = FetchTopReleaseGroupsForArtist(settings, artist.Mbid!);
+            var (topAlbums, error) = FetchTopReleaseGroupsForArtist(settings, artist.Mbid!);
+            if (error != null)
+            {
+                topReleaseGroupFailureCount++;
+                lastTopReleaseGroupError = error;
+            }
+
             foreach (var entry in topAlbums.Take(Math.Max(1, settings.TopAlbumsPerArtist)))
             {
                 var release = entry.Release;
@@ -161,6 +184,13 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                     break;
                 }
             }
+        }
+
+        if (candidates.Count == 0 && topReleaseGroupFailureCount > 0)
+        {
+            throw new InvalidOperationException(
+                $"All {topReleaseGroupFailureCount} ListenBrainz top-release-groups lookups failed for user '{settings.UserId}'. Last error: {lastTopReleaseGroupError?.Message}",
+                lastTopReleaseGroupError);
         }
 
         return candidates;
@@ -305,11 +335,13 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
         };
     }
 
-    private List<LidarrFmListenBrainzSeedArtist> FetchSimilarArtistsForArtist(LidarrFmImportListSettings settings, string seedArtistMbid)
+    private (List<LidarrFmListenBrainzSeedArtist> Artists, Exception? Error) FetchSimilarArtistsForArtist(LidarrFmImportListSettings settings, string seedArtistMbid)
     {
         var baseUrl = NormalizeBaseUrl(settings.BaseUrl, LidarrFmImportListSettings.DefaultListenBrainzBaseUrl);
         var request = BuildListenBrainzRequest(settings, $"{baseUrl}lb-radio/artist/{Uri.EscapeDataString(seedArtistMbid)}")
             .AddQueryParam("mode", "medium")
+            .AddQueryParam("pop_begin", 0)
+            .AddQueryParam("pop_end", 100)
             .AddQueryParam("max_similar_artists", settings.SimilarArtistsPerSeed)
             .AddQueryParam("max_recordings_per_artist", 1)
             .Build();
@@ -319,13 +351,15 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
             var response = ExecuteHttp(request, allowNoContent: true);
             if (response.StatusCode == HttpStatusCode.NoContent || string.IsNullOrWhiteSpace(response.Content))
             {
-                return new List<LidarrFmListenBrainzSeedArtist>();
+                return (new List<LidarrFmListenBrainzSeedArtist>(), null);
             }
+
+            EnsureJsonContent(response, "lb-radio/artist");
 
             var radioMap = JsonSerializer.Deserialize<Dictionary<string, List<LidarrFmListenBrainzRadioEntryDto>>>(response.Content, JsonOptions);
             if (radioMap == null || radioMap.Count == 0)
             {
-                return new List<LidarrFmListenBrainzSeedArtist>();
+                return (new List<LidarrFmListenBrainzSeedArtist>(), null);
             }
 
             var artists = new List<LidarrFmListenBrainzSeedArtist>();
@@ -351,16 +385,16 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                 });
             }
 
-            return artists;
+            return (artists, null);
         }
         catch (Exception ex)
         {
             _logger.Warn(ex, "Failed to fetch similar artists from ListenBrainz LB Radio for artist MBID '{0}'.", seedArtistMbid);
-            return new List<LidarrFmListenBrainzSeedArtist>();
+            return (new List<LidarrFmListenBrainzSeedArtist>(), ex);
         }
     }
 
-    private List<LidarrFmListenBrainzTopReleaseGroupEntryDto> FetchTopReleaseGroupsForArtist(LidarrFmImportListSettings settings, string artistMbid)
+    private (List<LidarrFmListenBrainzTopReleaseGroupEntryDto> Entries, Exception? Error) FetchTopReleaseGroupsForArtist(LidarrFmImportListSettings settings, string artistMbid)
     {
         var baseUrl = NormalizeBaseUrl(settings.BaseUrl, LidarrFmImportListSettings.DefaultListenBrainzBaseUrl);
         var request = BuildListenBrainzRequest(settings, $"{baseUrl}popularity/top-release-groups-for-artist/{Uri.EscapeDataString(artistMbid)}")
@@ -371,16 +405,29 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
             var response = ExecuteHttp(request, allowNoContent: true);
             if (response.StatusCode == HttpStatusCode.NoContent || string.IsNullOrWhiteSpace(response.Content))
             {
-                return new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>();
+                return (new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>(), null);
             }
 
-            return JsonSerializer.Deserialize<List<LidarrFmListenBrainzTopReleaseGroupEntryDto>>(response.Content, JsonOptions)
-                   ?? new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>();
+            EnsureJsonContent(response, "popularity/top-release-groups-for-artist");
+
+            var entries = JsonSerializer.Deserialize<List<LidarrFmListenBrainzTopReleaseGroupEntryDto>>(response.Content, JsonOptions)
+                          ?? new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>();
+            return (entries, null);
         }
         catch (Exception ex)
         {
             _logger.Warn(ex, "Failed to fetch top release groups from ListenBrainz for artist MBID '{0}'.", artistMbid);
-            return new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>();
+            return (new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>(), ex);
+        }
+    }
+
+    private static void EnsureJsonContent(HttpResponse response, string endpointName)
+    {
+        var trimmed = response.Content?.TrimStart() ?? string.Empty;
+        if (trimmed.StartsWith('<'))
+        {
+            throw new InvalidOperationException(
+                $"ListenBrainz returned an HTML response (likely a bot/browser verification challenge) instead of JSON for '{endpointName}'.");
         }
     }
 

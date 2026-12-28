@@ -98,6 +98,8 @@ public class ListenBrainzApiClientTests
 
             if (url.Contains($"lb-radio/artist/{radioheadMbid}", StringComparison.OrdinalIgnoreCase))
             {
+                Assert.Contains("pop_begin=0", url, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("pop_end=100", url, StringComparison.OrdinalIgnoreCase);
                 return CreateJsonResponse(request, $$"""
                 {
                   "{{radioheadMbid}}": [
@@ -299,6 +301,139 @@ public class ListenBrainzApiClientTests
 
         Assert.Contains(expectedPath, url, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(expectedQuery, url, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FetchRecommendedAlbums_WhenAllSimilarArtistLookupsFail_ThrowsInsteadOfReturningEmpty()
+    {
+        const string radioheadMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+
+        var httpClient = new FakeHttpClient(request =>
+        {
+            var url = request.Url.ToString();
+            if (url.Contains("stats/user/nick_lb/artists", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "payload": {
+                    "artists": [
+                      { "artist_name": "Radiohead", "artist_mbid": "{{radioheadMbid}}", "listen_count": 300 }
+                    ]
+                  }
+                }
+                """);
+            }
+
+            if (url.Contains($"lb-radio/artist/{radioheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, "{}", HttpStatusCode.BadRequest);
+            }
+
+            return CreateJsonResponse(request, "{}");
+        });
+
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var settings = new LidarrFmImportListSettings
+        {
+            UserId = "nick_lb",
+            ActivitySource = (int)LidarrFmActivitySource.TopArtists
+        };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => client.FetchRecommendedAlbums(settings));
+        Assert.Contains("similar-artist lookups failed", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FetchRecommendedAlbums_WhenLbRadioReturnsHtmlChallenge_ThrowsClearError()
+    {
+        const string radioheadMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+
+        var httpClient = new FakeHttpClient(request =>
+        {
+            var url = request.Url.ToString();
+            if (url.Contains("stats/user/nick_lb/artists", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "payload": {
+                    "artists": [
+                      { "artist_name": "Radiohead", "artist_mbid": "{{radioheadMbid}}", "listen_count": 300 }
+                    ]
+                  }
+                }
+                """);
+            }
+
+            if (url.Contains($"lb-radio/artist/{radioheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                var headers = new HttpHeader { ContentType = "text/html" };
+                return new HttpResponse(request, headers, "<!DOCTYPE html><html><title>Verifying your browser</title></html>", HttpStatusCode.OK);
+            }
+
+            return CreateJsonResponse(request, "{}");
+        });
+
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var settings = new LidarrFmImportListSettings
+        {
+            UserId = "nick_lb",
+            ActivitySource = (int)LidarrFmActivitySource.TopArtists
+        };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => client.FetchRecommendedAlbums(settings));
+        Assert.Contains("HTML response", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FetchRecommendedAlbums_WhenAllTopReleaseGroupLookupsFail_ThrowsInsteadOfReturningEmpty()
+    {
+        const string radioheadMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+        const string portisheadMbid = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11";
+
+        var httpClient = new FakeHttpClient(request =>
+        {
+            var url = request.Url.ToString();
+            if (url.Contains("stats/user/nick_lb/artists", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "payload": {
+                    "artists": [
+                      { "artist_name": "Radiohead", "artist_mbid": "{{radioheadMbid}}", "listen_count": 300 }
+                    ]
+                  }
+                }
+                """);
+            }
+
+            if (url.Contains($"lb-radio/artist/{radioheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "{{portisheadMbid}}": [
+                    { "similar_artist_mbid": "{{portisheadMbid}}", "similar_artist_name": "Portishead", "total_listen_count": 4000 }
+                  ]
+                }
+                """);
+            }
+
+            if (url.Contains($"popularity/top-release-groups-for-artist/{portisheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, "", HttpStatusCode.Unauthorized);
+            }
+
+            return CreateJsonResponse(request, "{}");
+        });
+
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var settings = new LidarrFmImportListSettings
+        {
+            UserId = "nick_lb",
+            ActivitySource = (int)LidarrFmActivitySource.TopArtists
+        };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => client.FetchRecommendedAlbums(settings));
+        Assert.Contains("top-release-groups lookups failed", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static HttpResponse CreateJsonResponse(HttpRequest request, string json, HttpStatusCode statusCode = HttpStatusCode.OK)

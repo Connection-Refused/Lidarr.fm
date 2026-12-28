@@ -39,7 +39,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/v}"
           else
-            VERSION="2.0.1"
+            VERSION="2.0.2"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
