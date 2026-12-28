@@ -11,7 +11,7 @@ namespace LidarrFm.Test;
 public class LastFmAlbumImportServiceTests
 {
     [Fact]
-    public void ExistingArtist_WithNewAlbum_AddsAlbumUnmonitored_AndLeavesArtistProfilesAndMonitoringUntouched()
+    public void ExistingArtist_WithNewAlbum_AddsAlbumMonitored_AndLeavesArtistProfilesAndMonitoringUntouched()
     {
         const string existingArtistMbid = "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8";
         const string newAlbumMbid = "12345678-1234-1234-1234-1234567890ab";
@@ -93,11 +93,11 @@ public class LastFmAlbumImportServiceTests
         Assert.Equal("/existing/music", existingArtist.RootFolderPath);
         Assert.Single(existingArtist.Tags, 99);
 
-        // Verify the new album was added using its MusicBrainz ID with Monitored=false and existing artist's QualityProfileId
+        // Verify the new album was added using its MusicBrainz ID with Monitored=true and existing artist's QualityProfileId
         var addedAlbum = Assert.Single(addAlbumService.AddedAlbums);
         Assert.Equal(newAlbumMbid, addedAlbum.ForeignAlbumId);
-        Assert.False(addedAlbum.Monitored);
-        Assert.False(addedAlbum.AddOptions.SearchForNewAlbum);
+        Assert.True(addedAlbum.Monitored);
+        Assert.True(addedAlbum.AddOptions.SearchForNewAlbum);
         Assert.Equal(3, addedAlbum.ProfileId);
         Assert.Same(existingArtist, addedAlbum.Artist.Value);
 

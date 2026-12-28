@@ -22,14 +22,26 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
     };
 
     private static readonly TimeSpan DefaultRateLimit = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan MusicBrainzMinInterval = TimeSpan.FromMilliseconds(1500);
+    private static readonly object MusicBrainzRateLock = new();
+    private static DateTime _lastMusicBrainzRequestUtc = DateTime.MinValue;
+
+    private const int MusicBrainzMaxRetries = 2;
 
     private readonly IHttpClient _httpClient;
     private readonly Logger _logger;
+    private readonly Action<TimeSpan> _delay;
 
     public LidarrFmListenBrainzApiClient(IHttpClient httpClient, Logger logger)
+        : this(httpClient, logger, Thread.Sleep)
+    {
+    }
+
+    internal LidarrFmListenBrainzApiClient(IHttpClient httpClient, Logger logger, Action<TimeSpan> delay)
     {
         _httpClient = httpClient;
         _logger = logger;
+        _delay = delay;
     }
 
     public void ValidateConnection(LidarrFmImportListSettings settings)
@@ -403,13 +415,13 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
             .AddQueryParam("limit", 25)
             .AddQueryParam("fmt", "json")
             .SetHeader("User-Agent", UserAgent)
-            .WithRateLimit(1.1)
+            .WithRateLimit(MusicBrainzMinInterval.TotalSeconds)
             .Accept(HttpAccept.Json)
             .Build();
 
         try
         {
-            var response = ExecuteHttp(request, allowNoContent: true);
+            var response = ExecuteMusicBrainzHttp(request, allowNoContent: true);
             if (response.StatusCode == HttpStatusCode.NoContent || string.IsNullOrWhiteSpace(response.Content))
             {
                 return (new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>(), null);
@@ -475,12 +487,12 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                 .AddQueryParam("limit", "1")
                 .AddQueryParam("fmt", "json")
                 .SetHeader("User-Agent", UserAgent)
-                .WithRateLimit(1.1)
+                .WithRateLimit(MusicBrainzMinInterval.TotalSeconds)
                 .Accept(HttpAccept.Json)
                 .Build();
 
             request.SuppressHttpError = true;
-            var response = _httpClient.Execute(request);
+            var response = ExecuteMusicBrainzHttp(request, allowNoContent: true, throwOnError: false);
             if (response.StatusCode != HttpStatusCode.OK || string.IsNullOrWhiteSpace(response.Content))
             {
                 return null;
@@ -550,6 +562,58 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
         }
 
         return builder;
+    }
+
+    private HttpResponse ExecuteMusicBrainzHttp(HttpRequest request, bool allowNoContent = false, bool throwOnError = true)
+    {
+        for (var attempt = 0; attempt <= MusicBrainzMaxRetries; attempt++)
+        {
+            WaitForMusicBrainzSlot();
+            var httpResponse = _httpClient.Execute(request);
+
+            if (httpResponse.StatusCode == HttpStatusCode.OK ||
+                (allowNoContent && httpResponse.StatusCode == HttpStatusCode.NoContent))
+            {
+                return httpResponse;
+            }
+
+            if (httpResponse.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests &&
+                attempt < MusicBrainzMaxRetries)
+            {
+                var backoff = TimeSpan.FromSeconds(2 * (attempt + 1));
+                _logger.Debug("MusicBrainz returned HTTP {0}; backing off {1:0.0}s before retry {2}/{3}.",
+                    (int)httpResponse.StatusCode, backoff.TotalSeconds, attempt + 1, MusicBrainzMaxRetries);
+                _delay(backoff);
+                continue;
+            }
+
+            if (!throwOnError)
+            {
+                return httpResponse;
+            }
+
+            var importResponse = new ImportListResponse(new ImportListRequest(request), httpResponse);
+            throw new ImportListException(importResponse, "MusicBrainz API call resulted in unexpected HTTP status code [{0}]", httpResponse.StatusCode);
+        }
+
+        throw new InvalidOperationException("Unreachable MusicBrainz retry loop exit.");
+    }
+
+    private void WaitForMusicBrainzSlot()
+    {
+        TimeSpan wait;
+        lock (MusicBrainzRateLock)
+        {
+            var now = DateTime.UtcNow;
+            var elapsed = now - _lastMusicBrainzRequestUtc;
+            wait = elapsed < MusicBrainzMinInterval ? MusicBrainzMinInterval - elapsed : TimeSpan.Zero;
+            _lastMusicBrainzRequestUtc = wait > TimeSpan.Zero ? now + wait : now;
+        }
+
+        if (wait > TimeSpan.Zero)
+        {
+            _delay(wait);
+        }
     }
 
     private HttpResponse ExecuteHttp(HttpRequest request, bool allowNoContent = false)

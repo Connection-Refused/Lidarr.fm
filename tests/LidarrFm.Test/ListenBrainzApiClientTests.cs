@@ -18,7 +18,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, """{ "payload": { "count": 4210 } }""");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -36,7 +36,7 @@ public class ListenBrainzApiClientTests
     public void ValidateConnection_WhenUserNotFound_ThrowsInvalidOperationException()
     {
         var httpClient = new FakeHttpClient(request => CreateJsonResponse(request, """{ "error": "User not found" }""", HttpStatusCode.NotFound));
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
 
         var ex = Assert.Throws<InvalidOperationException>(() =>
             client.ValidateConnection(new LidarrFmImportListSettings { UserId = "missing_user" }));
@@ -54,7 +54,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, """{ "payload": { "count": 4210 } }""");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "ohsnapword",
@@ -176,7 +176,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, "{}");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -275,7 +275,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, "{}");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -349,7 +349,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, "{}");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -390,7 +390,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, "{}");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -443,7 +443,7 @@ public class ListenBrainzApiClientTests
             return CreateJsonResponse(request, "{}");
         });
 
-        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger());
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), _ => { });
         var settings = new LidarrFmImportListSettings
         {
             UserId = "nick_lb",
@@ -452,6 +452,87 @@ public class ListenBrainzApiClientTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => client.FetchRecommendedAlbums(settings));
         Assert.Contains("top-release-groups lookups failed", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FetchRecommendedAlbums_WhenMusicBrainzReturns503Then200_RetriesAndSucceeds()
+    {
+        const string radioheadMbid = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+        const string portisheadMbid = "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11";
+        const string dummyRgMbid = "fb3760f0-831b-3c06-8e09-269c0a8b326c";
+
+        var mbAttempts = 0;
+        var delays = new List<TimeSpan>();
+
+        var httpClient = new FakeHttpClient(request =>
+        {
+            var url = request.Url.ToString();
+            if (url.Contains("stats/user/nick_lb/artists", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "payload": {
+                    "artists": [
+                      { "artist_name": "Radiohead", "artist_mbid": "{{radioheadMbid}}", "listen_count": 300 }
+                    ]
+                  }
+                }
+                """);
+            }
+
+            if (url.Contains($"lb-radio/artist/{radioheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateJsonResponse(request, $$"""
+                {
+                  "{{portisheadMbid}}": [
+                    { "similar_artist_mbid": "{{portisheadMbid}}", "similar_artist_name": "Portishead", "total_listen_count": 4000 }
+                  ]
+                }
+                """);
+            }
+
+            if (url.Contains("musicbrainz.org/ws/2/release-group", StringComparison.OrdinalIgnoreCase) &&
+                url.Contains($"artist={portisheadMbid}", StringComparison.OrdinalIgnoreCase))
+            {
+                mbAttempts++;
+                if (mbAttempts == 1)
+                {
+                    return CreateJsonResponse(request, "", HttpStatusCode.ServiceUnavailable);
+                }
+
+                return CreateJsonResponse(request, $$"""
+                {
+                  "release-groups": [
+                    {
+                      "id": "{{dummyRgMbid}}",
+                      "title": "Dummy",
+                      "primary-type": "Album",
+                      "secondary-types": [],
+                      "first-release-date": "1994-08-22",
+                      "artist-credit": [{ "name": "Portishead" }]
+                    }
+                  ]
+                }
+                """);
+            }
+
+            return CreateJsonResponse(request, "{}");
+        });
+
+        var client = new LidarrFmListenBrainzApiClient(httpClient, LogManager.GetCurrentClassLogger(), d => delays.Add(d));
+        var settings = new LidarrFmImportListSettings
+        {
+            UserId = "nick_lb",
+            ActivitySource = (int)LidarrFmActivitySource.TopArtists,
+            TopAlbumsPerArtist = 1
+        };
+
+        var results = client.FetchRecommendedAlbums(settings);
+
+        Assert.Equal(2, mbAttempts);
+        Assert.Contains(delays, d => d >= TimeSpan.FromSeconds(2));
+        var album = Assert.Single(results);
+        Assert.Equal("Dummy", album.AlbumTitle);
     }
 
     internal static HttpResponse CreateJsonResponse(HttpRequest request, string json, HttpStatusCode statusCode = HttpStatusCode.OK)

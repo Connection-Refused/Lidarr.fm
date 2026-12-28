@@ -35,7 +35,7 @@ public interface ILidarrFmAlbumImportService
 ///      (QualityProfileId, MetadataProfileId), root folder, tags, or existing albums' monitoring
 ///      states are ever modified.
 ///    - If the recommended album is not yet in Lidarr's database for that artist, it is added using
-///      its MusicBrainz ID with Monitored = false and SearchForNewAlbum = false.
+///      its MusicBrainz ID with Monitored = true and SearchForNewAlbum = definition.ShouldSearch.
 ///
 /// 2. New Artist not yet in Lidarr:
 ///    - Uses the user-configured Quality Profile, Metadata Profile, Root Folder, and New Artist
@@ -135,7 +135,7 @@ public class LidarrFmAlbumImportService : ILidarrFmAlbumImportService
             var existingArtist = _artistService.FindById(canonicalArtistMbid);
             if (existingArtist != null)
             {
-                ProcessForExistingArtist(existingArtist, resolvedItem, existingArtistAlbumsToAdd, ref existingAlbumsSkipped);
+                ProcessForExistingArtist(definition, existingArtist, resolvedItem, existingArtistAlbumsToAdd, ref existingAlbumsSkipped);
                 processed.Add(resolvedItem);
                 continue;
             }
@@ -230,6 +230,7 @@ public class LidarrFmAlbumImportService : ILidarrFmAlbumImportService
     }
 
     private void ProcessForExistingArtist(
+        ImportListDefinition definition,
         Artist existingArtist,
         LidarrFmResolvedAlbum item,
         List<Album> existingArtistAlbumsToAdd,
@@ -254,7 +255,7 @@ public class LidarrFmAlbumImportService : ILidarrFmAlbumImportService
         }
 
         _logger.Debug(
-            "Lidarr.fm: Artist '{0}' [{1}] already exists in Lidarr. Adding album '{2}' [{3}] with Monitored=false and leaving artist monitoring options and profiles untouched.",
+            "Lidarr.fm: Artist '{0}' [{1}] already exists in Lidarr. Adding album '{2}' [{3}] with Monitored=true and leaving artist monitoring options and profiles untouched.",
             existingArtist.Name,
             existingArtist.ForeignArtistId,
             item.AlbumTitle,
@@ -264,7 +265,7 @@ public class LidarrFmAlbumImportService : ILidarrFmAlbumImportService
         {
             ForeignAlbumId = item.AlbumMusicBrainzId,
             Title = item.AlbumTitle,
-            Monitored = false,
+            Monitored = true,
             AnyReleaseOk = true,
             ProfileId = existingArtist.QualityProfileId,
             Artist = existingArtist,
@@ -273,7 +274,7 @@ public class LidarrFmAlbumImportService : ILidarrFmAlbumImportService
             AddOptions = new AddAlbumOptions
             {
                 AddType = AlbumAddType.Manual,
-                SearchForNewAlbum = false
+                SearchForNewAlbum = definition.ShouldSearch
             }
         };
 
