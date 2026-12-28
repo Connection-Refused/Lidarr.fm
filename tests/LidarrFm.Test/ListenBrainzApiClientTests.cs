@@ -127,35 +127,49 @@ public class ListenBrainzApiClientTests
                 """);
             }
 
-            if (url.Contains($"popularity/top-release-groups-for-artist/{massiveAttackMbid}", StringComparison.OrdinalIgnoreCase))
+            if (url.Contains($"musicbrainz.org/ws/2/release-group", StringComparison.OrdinalIgnoreCase) &&
+                url.Contains($"artist={massiveAttackMbid}", StringComparison.OrdinalIgnoreCase))
             {
                 return CreateJsonResponse(request, $$"""
-                [
-                  {
-                    "artist": { "name": "Massive Attack" },
-                    "release": {
-                      "release_group_mbid": "{{mezzanineRgMbid}}",
-                      "release_name": "Mezzanine",
-                      "total_listen_count": 150000
+                {
+                  "release-groups": [
+                    {
+                      "id": "{{mezzanineRgMbid}}",
+                      "title": "Mezzanine",
+                      "primary-type": "Album",
+                      "secondary-types": [],
+                      "first-release-date": "1998-04-20",
+                      "artist-credit": [{ "name": "Massive Attack" }]
+                    },
+                    {
+                      "id": "99999999-2222-3333-4444-555555555555",
+                      "title": "Collected",
+                      "primary-type": "Album",
+                      "secondary-types": ["Compilation"],
+                      "first-release-date": "2006-03-27",
+                      "artist-credit": [{ "name": "Massive Attack" }]
                     }
-                  }
-                ]
+                  ]
+                }
                 """);
             }
 
-            if (url.Contains($"popularity/top-release-groups-for-artist/{portisheadMbid}", StringComparison.OrdinalIgnoreCase))
+            if (url.Contains($"musicbrainz.org/ws/2/release-group", StringComparison.OrdinalIgnoreCase) &&
+                url.Contains($"artist={portisheadMbid}", StringComparison.OrdinalIgnoreCase))
             {
                 return CreateJsonResponse(request, $$"""
-                [
-                  {
-                    "artist": { "name": "Portishead" },
-                    "release": {
-                      "release_group_mbid": "{{dummyRgMbid}}",
-                      "release_name": "Dummy",
-                      "total_listen_count": 120000
+                {
+                  "release-groups": [
+                    {
+                      "id": "{{dummyRgMbid}}",
+                      "title": "Dummy",
+                      "primary-type": "Album",
+                      "secondary-types": [],
+                      "first-release-date": "1994-08-22",
+                      "artist-credit": [{ "name": "Portishead" }]
                     }
-                  }
-                ]
+                  ]
+                }
                 """);
             }
 
@@ -239,19 +253,22 @@ public class ListenBrainzApiClientTests
                 """);
             }
 
-            if (url.Contains($"popularity/top-release-groups-for-artist/{portisheadMbid}", StringComparison.OrdinalIgnoreCase))
+            if (url.Contains($"musicbrainz.org/ws/2/release-group", StringComparison.OrdinalIgnoreCase) &&
+                url.Contains($"artist={portisheadMbid}", StringComparison.OrdinalIgnoreCase))
             {
                 return CreateJsonResponse(request, $$"""
-                [
-                  {
-                    "artist": { "name": "Portishead" },
-                    "release": {
-                      "release_group_mbid": "{{dummyRgMbid}}",
-                      "release_name": "Dummy",
-                      "total_listen_count": 120000
+                {
+                  "release-groups": [
+                    {
+                      "id": "{{dummyRgMbid}}",
+                      "title": "Dummy",
+                      "primary-type": "Album",
+                      "secondary-types": [],
+                      "first-release-date": "1994-08-22",
+                      "artist-credit": [{ "name": "Portishead" }]
                     }
-                  }
-                ]
+                  ]
+                }
                 """);
             }
 
@@ -417,9 +434,10 @@ public class ListenBrainzApiClientTests
                 """);
             }
 
-            if (url.Contains($"popularity/top-release-groups-for-artist/{portisheadMbid}", StringComparison.OrdinalIgnoreCase))
+            if (url.Contains($"musicbrainz.org/ws/2/release-group", StringComparison.OrdinalIgnoreCase) &&
+                url.Contains($"artist={portisheadMbid}", StringComparison.OrdinalIgnoreCase))
             {
-                return CreateJsonResponse(request, "", HttpStatusCode.Unauthorized);
+                return CreateJsonResponse(request, "", HttpStatusCode.ServiceUnavailable);
             }
 
             return CreateJsonResponse(request, "{}");

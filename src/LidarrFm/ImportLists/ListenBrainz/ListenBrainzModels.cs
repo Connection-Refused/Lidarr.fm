@@ -279,6 +279,12 @@ internal sealed class LidarrFmMusicBrainzReleaseGroupDto
     [JsonPropertyName("primary-type")]
     public string? PrimaryType { get; set; }
 
+    [JsonPropertyName("secondary-types")]
+    public List<string>? SecondaryTypes { get; set; }
+
+    [JsonPropertyName("first-release-date")]
+    public string? FirstReleaseDate { get; set; }
+
     [JsonPropertyName("artist-credit")]
     public List<LidarrFmMusicBrainzArtistCreditDto>? ArtistCredit { get; set; }
 }

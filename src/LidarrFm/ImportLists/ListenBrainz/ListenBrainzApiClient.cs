@@ -396,8 +396,15 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
 
     private (List<LidarrFmListenBrainzTopReleaseGroupEntryDto> Entries, Exception? Error) FetchTopReleaseGroupsForArtist(LidarrFmImportListSettings settings, string artistMbid)
     {
-        var baseUrl = NormalizeBaseUrl(settings.BaseUrl, LidarrFmImportListSettings.DefaultListenBrainzBaseUrl);
-        var request = BuildListenBrainzRequest(settings, $"{baseUrl}popularity/top-release-groups-for-artist/{Uri.EscapeDataString(artistMbid)}")
+        var baseUrl = NormalizeBaseUrl(settings.MusicBrainzBaseUrl, LidarrFmImportListSettings.DefaultMusicBrainzBaseUrl);
+        var request = new HttpRequestBuilder($"{baseUrl}release-group")
+            .AddQueryParam("artist", artistMbid)
+            .AddQueryParam("type", "album")
+            .AddQueryParam("limit", 25)
+            .AddQueryParam("fmt", "json")
+            .SetHeader("User-Agent", UserAgent)
+            .WithRateLimit(1.1)
+            .Accept(HttpAccept.Json)
             .Build();
 
         try
@@ -408,15 +415,41 @@ public class LidarrFmListenBrainzApiClient : ILidarrFmListenBrainzApiClient
                 return (new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>(), null);
             }
 
-            EnsureJsonContent(response, "popularity/top-release-groups-for-artist");
+            EnsureJsonContent(response, "musicbrainz/release-group");
 
-            var entries = JsonSerializer.Deserialize<List<LidarrFmListenBrainzTopReleaseGroupEntryDto>>(response.Content, JsonOptions)
-                          ?? new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>();
-            return (entries, null);
+            var parsed = JsonSerializer.Deserialize<LidarrFmMusicBrainzReleaseGroupSearchResponse>(response.Content, JsonOptions);
+            var releaseGroups = (parsed?.ReleaseGroups ?? new List<LidarrFmMusicBrainzReleaseGroupDto>())
+                .Where(rg => IsValidMbid(rg.Id) && !string.IsNullOrWhiteSpace(rg.Title))
+                .ToList();
+
+            // Prefer pure studio albums (no secondary types such as Live, Compilation, Remix, Demo, Soundtrack)
+            // when available; otherwise fall back to whatever albums MusicBrainz returned.
+            var studioAlbums = releaseGroups
+                .Where(rg => rg.SecondaryTypes == null || rg.SecondaryTypes.Count == 0)
+                .ToList();
+
+            var selected = (studioAlbums.Count > 0 ? studioAlbums : releaseGroups)
+                .OrderByDescending(rg => rg.FirstReleaseDate ?? string.Empty, StringComparer.Ordinal)
+                .Select(rg => new LidarrFmListenBrainzTopReleaseGroupEntryDto
+                {
+                    Artist = new LidarrFmListenBrainzPopularityArtistDto
+                    {
+                        Name = rg.ArtistCredit?.FirstOrDefault()?.Name
+                               ?? rg.ArtistCredit?.FirstOrDefault()?.Artist?.Name
+                    },
+                    Release = new LidarrFmListenBrainzPopularityReleaseDto
+                    {
+                        ReleaseGroupMbid = rg.Id,
+                        ReleaseName = rg.Title
+                    }
+                })
+                .ToList();
+
+            return (selected, null);
         }
         catch (Exception ex)
         {
-            _logger.Warn(ex, "Failed to fetch top release groups from ListenBrainz for artist MBID '{0}'.", artistMbid);
+            _logger.Warn(ex, "Failed to fetch release groups from MusicBrainz for artist MBID '{0}'.", artistMbid);
             return (new List<LidarrFmListenBrainzTopReleaseGroupEntryDto>(), ex);
         }
     }
